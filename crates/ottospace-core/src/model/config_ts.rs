@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use super::own_layers::{self, OwnLayer, Pin};
 use super::own_sections::{self, OwnSection, Row};
+use super::own_service::{self, OwnService};
 use super::own_status::{self, Allowed, Item, OwnStatus};
 use super::own_tags::{self, OwnTags, Tag};
 use super::tag_context::Context;
@@ -45,6 +46,8 @@ pub struct Registered {
     pub tags: Vec<OwnTags>,
     #[serde(default)]
     pub layers: Vec<OwnLayer>,
+    #[serde(default)]
+    pub services: Vec<OwnService>,
     /// Where each is registered.
     #[serde(default)]
     pub lines: Vec<Placed>,
@@ -110,6 +113,8 @@ pub enum Step {
     Pressed { said: Result<(), String> },
     /// A run of one ended, whatever came of it.
     Ended { what: What, last: Last },
+    /// A run of the service `id` of the text of `hash` ended. `stops`: it crashed too often, and is not run again.
+    ServiceEnded { hash: String, id: String, last: Last, stops: bool },
     /// What the lists of tags of the text of `hash` last gave, by title, as Taloplex starts.
     TagsKept { hash: String, lists: Vec<own_tags::Kept> },
     /// The list of tags `title` is due (`Model::tags_next`): it is read.
@@ -256,7 +261,7 @@ pub(crate) struct ConfigTs {
     told: bool,
     /// They chose reload on save.
     pub(super) reloads: bool,
-    /// The status items and lists of tags they let run by themselves.
+    /// The status items, lists of tags and services they let run by themselves.
     pub(crate) items: Allowed,
     /// The text saved since that was given to run: once.
     tried: Option<String>,
@@ -298,6 +303,7 @@ impl Model {
             | Step::ItemLive { .. }
             | Step::ItemOff { .. }
             | Step::Ended { .. }
+            | Step::ServiceEnded { .. }
             | Step::TagsKept { .. }
             | Step::TagsRead { .. }
             | Step::TagsSaid { .. }
@@ -337,8 +343,11 @@ impl Model {
             0 => "",
             _ => "turn it off and on for its new tags; ",
         };
-        let text =
-            format!("config.ts reloaded: {tags}{}{waits}", changes(&before.registered, self.config_ts_registered()?));
+        let services = if self.services_waiting() == 0 { "" } else { "turn it off and on for its new services; " };
+        let text = format!(
+            "config.ts reloaded: {tags}{services}{}{waits}",
+            changes(&before.registered, self.config_ts_registered()?)
+        );
         Some((Notice { kind: Kind::ConfigTsReloaded, text }, self.config_ts.reloaded))
     }
 
@@ -429,6 +438,7 @@ impl Model {
         self.own_settle();
         self.items_settle();
         self.tags_settle();
+        self.services_settle();
         self.what_settle();
         self.own_layers_settle(effects);
     }
@@ -561,6 +571,7 @@ impl Model {
             | Step::ItemOff { .. }
             | Step::ItemClick { .. } => self.item_step(step, effects),
             Step::Ended { what, last } => self.what_ended(what, last),
+            Step::ServiceEnded { .. } => self.service_step(step, effects),
             Step::Layer { .. }
             | Step::LayerRefresh { .. }
             | Step::LayerAct { .. }
@@ -676,6 +687,7 @@ fn registered(
         lines: all.lines.into_iter().take(4 * MOST).collect(),
         tags: own_tags::registered(all.tags),
         layers: own_layers::registered(all.layers),
+        services: own_service::registered(all.services),
     })
     .map_err(|why| truncate(&one_line(&why), ERROR))
 }
@@ -690,7 +702,9 @@ fn changes(before: &Registered, now: &Registered) -> String {
         let layers = of.layers.iter().map(|own| titled(2, &own.title));
         let items = of.statuses.iter().map(|own| titled(3, &own.title));
         let tags = of.tags.iter().map(|own| titled(4, &own.title));
-        of.commands.iter().map(|own| (0, own.clone())).chain(sections).chain(layers).chain(items).chain(tags).collect()
+        let services = of.services.iter().map(|own| titled(5, &own.title));
+        let more = sections.chain(layers).chain(items).chain(tags).chain(services);
+        of.commands.iter().map(|own| (0, own.clone())).chain(more).collect()
     };
     let (before, now) = (&all(before)[..], &all(now)[..]);
     let same = |a: &(u8, Own), b: &(u8, Own)| a.0 == b.0 && a.1.title == b.1.title;
@@ -718,8 +732,13 @@ pub fn counted(all: &Registered) -> String {
     };
     let commands = some(all.commands.len(), "command");
     let (items, tags, layers) = (all.statuses.len(), all.tags.len(), all.layers.len());
-    let more =
-        [(all.sections.len(), "section"), (items, "status bar item"), (tags, "list of tags"), (layers, "city layer")];
+    let more = [
+        (all.sections.len(), "section"),
+        (items, "status bar item"),
+        (tags, "list of tags"),
+        (layers, "city layer"),
+        (all.services.len(), "service"),
+    ];
     let more = more.into_iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!(", {}", some(n, what)));
     commands + &more.collect::<String>()
 }

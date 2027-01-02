@@ -3973,6 +3973,7 @@ const MAKERS: &[Make] = &[
         use crate::model::config_ts::{Own, Registered, Step};
         use crate::model::own_layers::{OwnLayer, Pin};
         use crate::model::own_sections::{Icon, OwnSection, Row};
+        use crate::model::own_service::OwnService;
         use crate::model::own_status::{Allowed, Item, OwnStatus};
         use crate::model::own_tags::{Mark, OwnTags, Tag};
         use crate::model::tag_context::Context;
@@ -4002,7 +4003,9 @@ const MAKERS: &[Make] = &[
             let list = |title: &str, mark| OwnTags { title: title.into(), mark, context: true, every: 10_000 };
             let tags =
                 if g.rng.coin() { vec![list("Mine", Mark::PartOf), list("Tickets", Mark::PointsAt)] } else { vec![] };
-            Registered { commands: vec![own(g)], sections, statuses, tags, layers, ..Registered::default() }
+            let services =
+                if g.rng.coin() { vec![OwnService { title: "Push".into(), id: "push".into() }] } else { vec![] };
+            Registered { commands: vec![own(g)], sections, statuses, tags, layers, services, ..Registered::default() }
         };
         let hash = |g: &mut Gen| g.name(&["a", "b"]).to_string();
         let (folder, layer) = (g.repo_path(), g.rng.below(2) as u16);
@@ -4010,7 +4013,11 @@ const MAKERS: &[Make] = &[
             let name = g.name(&["atlas", "Q4 plans", ""]).to_string();
             vec![Tag { name, folder: Some("/s/atlas".into()), ..Tag::default() }]
         };
-        Action::ConfigTs(match g.rng.below(41) {
+        Action::ConfigTs(match g.rng.below(42) {
+            41 => {
+                let last = Last { at: g.m.now, took: 400, failed: g.rng.coin().then(|| g.text()) };
+                Step::ServiceEnded { hash: hash(g), id: "push".into(), last, stops: g.rng.coin() }
+            }
             32 => Step::LayerAct { folder, layer, action: g.rng.below(2) as u8 },
             27 => {
                 let points = ("Tickets".into(), Mark::PointsAt, tags(g));
@@ -13058,6 +13065,7 @@ fn code(sent: &Envelope) -> String {
                 out += &format!("crate::model::what_runs::Of::{token}")
             }
             _ if token == "Act" && out.starts_with("Action::ConfigTs") => out += "crate::model::own_sections::Act",
+            _ if token == "OwnService" => out += "crate::model::own_service::OwnService",
             _ if token == "OwnSection" => out += "crate::model::own_sections::OwnSection",
             _ if token == "OwnLayer" => out += "crate::model::own_layers::OwnLayer",
             _ if token == "Pin" => out += "crate::model::own_layers::Pin",

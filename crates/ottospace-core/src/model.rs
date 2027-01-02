@@ -7892,6 +7892,7 @@ mod own_conversation;
 pub mod own_layers;
 pub mod own_lists;
 pub mod own_sections;
+pub mod own_service;
 pub mod own_status;
 pub mod own_tags;
 pub mod pane_record;
@@ -8081,6 +8082,8 @@ pub struct Model {
     /// How the last run of each that `config.ts` and ours give went.
     #[serde(skip)]
     config_ts_ends: what_runs::Ends,
+    #[serde(skip)]
+    own_services: own_service::Services,
     #[serde(skip)]
     tag_contexts: tag_context::Starts,
     /// The city layers of both, those picked and their pins.
@@ -9171,6 +9174,7 @@ impl Default for Model {
             own_statuses: Default::default(),
             own_tags: Default::default(),
             config_ts_ends: Default::default(),
+            own_services: Default::default(),
             tag_contexts: Default::default(),
             own_layers: Default::default(),
             ask_bar: None,

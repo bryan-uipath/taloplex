@@ -3030,9 +3030,35 @@ Its own are its `actions`, by name, 2 at most: one runs as you press it, with th
 `pins`, or `heat`, runs as you pick the layer, on Refresh, and as `config.ts` changes, 60 s at most. What was there stays up meanwhile, and if it fails: the line says so, its tooltip why.
 At most 8 layers. The state has counts alone, never a pin's words.
 
+### A service of your own
+
+With `config_ts` on, `~/.ottospace/config.ts` can have a service: a process of its own that stays up, e.g. to tell a server of yours, or a phone, how your tasks stand:
+
+```ts
+import { service, tasks } from "taloplex";
+
+service("Board", {
+  id: "board",
+  run: async () => {
+    // On this Mac alone; `curl http://127.0.0.1:7900`.
+    Bun.serve({ hostname: "127.0.0.1", port: 7900, fetch: async () => Response.json(await tasks.list()) });
+    await new Promise(() => {});
+  },
+});
+```
+
+It is up while `config.ts` is on and Taloplex runs, with the window hidden or the screen locked too. Once `run` throws or is done it is run again, in a new process: a second later, then 2, 4, a minute at most.
+It may ask what a section's `rows` may, as it is at that moment, and run programs by `shell.cmd` or bun's own; it cannot write by `files.write` or open a file. 4 at most, each some 50 MB.
+
+One that fails within 10 seconds says so on a card, the first time; after that What Runs… does. It is stopped once it has crashed three times in ten minutes (its process died, held over 500 MB, or gave no sign of life
+for 30 seconds), until you save the file or turn it off and on. A lost connection is no crash. Each save runs it anew.
+
+Turning `config.ts` on lets its services run. One that a later save adds waits: the card says to turn `config.ts` off and on, which lets it. **What a service reads it can send anywhere, and whoever it lets in sees it.** The state's
+`config_ts.services` never has a word of it.
+
 ### What Runs
 
-With `config_ts` on, ⌘⇧P, What Runs… lists each command, section, status bar item and city layer of `config.ts` and of `config.builtins.ts`, the file that
+With `config_ts` on, ⌘⇧P, What Runs… lists each command, section, status bar item, city layer and service of `config.ts` and of `config.builtins.ts`, the file that
 comes with Taloplex: what sets it off and its line, and at the row's end its last run since Taloplex started (when it ended and how long it took), or
 that it waits for your click, or that yours replaced it. One that failed says why. ↵ opens its source at its line; nothing runs from here. Its rows are never in the state.
 
